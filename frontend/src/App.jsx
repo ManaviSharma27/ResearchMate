@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   motion,
   useScroll,
@@ -10,6 +10,18 @@ import "./App.css";
 
 function App() {
   const [question, setQuestion] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [researchData, setResearchData] = useState(null);
+  const [researchHistory, setResearchHistory] = useState(() => {
+  return JSON.parse(localStorage.getItem("researchHistory")) || [];
+  });
+  useEffect(() => {
+  localStorage.setItem(
+    "researchHistory",
+    JSON.stringify(researchHistory)
+  );
+  }, [researchHistory]);
+  const [error, setError] = useState("");
 
   const { scrollYProgress, scrollY } = useScroll();
 
@@ -27,6 +39,47 @@ function App() {
     damping: 22
   });
 
+  const startResearch = async () => {
+  if (!question.trim()) return;
+
+  setLoading(true);
+  setError("");
+  setResearchData(null);
+
+  try {
+    const response = await fetch("http://127.0.0.1:8000/api/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        query: question
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error("Research request failed. Please try again.");
+    }
+
+    const data = await response.json();
+
+    setResearchData(data);
+    setResearchHistory((previousHistory) => [
+  data,
+  ...previousHistory.filter(
+    (item) => item.query !== data.query
+  )
+].slice(0, 10));
+
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+  };
+  
+  
+  
   const topics = [
     "Artificial Intelligence",
     "Climate Change",
@@ -179,16 +232,153 @@ function App() {
               <span>✦ Powered by live web research</span>
 
               <button
-                disabled={!question.trim()}
-                onClick={() =>
-                  alert("Backend connection coming next!")
-                }
+                disabled={!question.trim() || loading}
+                onClick={startResearch}
               >
-                Start Research ↗
+                {loading ? "Researching..." : "Start Research ↗"}
               </button>
             </div>
           </motion.div>
 
+          {/* RESEARCH HISTORY */}
+<section className="research-history">
+  <h2>Research History</h2>
+
+  <button
+    className="clear-history"
+    onClick={() => {
+      setResearchHistory([]);
+      localStorage.removeItem("researchHistory");
+    }}
+  >
+    Clear History
+  </button>
+
+  {researchHistory.length > 0 ? (
+    researchHistory.map((item, index) => (
+      <button
+        key={index}
+        onClick={() => setResearchData(item)}
+      >
+        {item.query}
+      </button>
+    ))
+  ) : (
+    <p>Your previous research reports will appear here.</p>
+  )}
+</section>
+          {/* RESEARCH RESULTS */}
+{error && (
+  <div className="research-error">
+    {error}
+  </div>
+)}
+
+{researchData && (
+  <section className="research-results">
+
+    <h2>Research Report</h2>
+    <button
+      onClick={() =>
+        navigator.clipboard.writeText(
+      `   Research Question:\n${researchData.query}\n\nResearch Findings:\n${researchData.answer}\n\nSources:\n${(researchData.research_sources || []).map(s => s.title || s.url).join("\n")}\n\nAdditional Web Results:\n${(researchData.web_results || []).map(s => s.title || s.url).join("\n")}\n\nLatest News:\n${(researchData.news_results || []).map(s => s.title || s.url).join("\n")}`
+        )
+      }
+    >
+   
+<div className="report-actions">
+
+  <button
+    onClick={() =>
+      navigator.clipboard.writeText(
+        `Research Question:\n${researchData.query}\n\nResearch Findings:\n${researchData.answer}\n\nSources:\n${(researchData.research_sources || []).map(s => s.title || s.url).join("\n")}\n\nAdditional Web Results:\n${(researchData.web_results || []).map(s => s.title || s.url).join("\n")}\n\nLatest News:\n${(researchData.news_results || []).map(s => s.title || s.url).join("\n")}`
+      )
+    }
+  >
+    Copy Report
+  </button>
+
+  <button
+    onClick={() => {
+      const report = `Research Question:
+${researchData.query}
+
+Research Findings:
+${researchData.answer}`;
+
+      const blob = new Blob([report], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = "ResearchMate-Report.txt";
+      link.click();
+
+      URL.revokeObjectURL(url);
+    }}
+  >
+    Download Report
+  </button>
+
+</div>
+
+      </button>
+
+    <h3>Your Question</h3>
+    <p>{researchData.query}</p>
+
+    <h3>Research Findings</h3>
+    <div className="research-answer">
+      {researchData.answer}
+    </div>
+
+    <h3>Research Sources</h3>
+
+    {researchData.research_sources?.map((source, index) => (
+      <div key={index} className="source-item">
+        <a href={source.url} target="_blank" rel="noopener noreferrer">
+          {source.title || source.url}
+        </a>
+        <p>{source.snippet || source.description}</p>
+      </div>
+    ))}
+
+    <h3>Additional Web Results</h3>
+
+    {researchData.web_results?.map((source, index) => (
+    <div key={index} className="source-item">
+      <a href={source.url} target="_blank" rel="noopener noreferrer">
+        {source.title || source.url}
+      </a>
+
+      <p>{source.description}</p>
+
+      {source.page_age && (
+        <small className="source-date">
+          Published/updated: {source.page_age}
+        </small>
+      )}
+    </div>
+  ))}
+
+    <h3>Latest News</h3>
+
+    {researchData.news_results?.length > 0 ? (
+      researchData.news_results.map((source, index) => (
+        <div key={index} className="source-item">
+          <a href={source.url} target="_blank" rel="noopener noreferrer">
+            {source.title || source.url}
+          </a>
+          <p>{source.description}</p>
+        </div>
+      ))
+      ) : (
+    <p>No separate news articles were returned for this search.</p>
+    )}
+
+  </section>
+)}
+          
           {/* TOPIC PILLS */}
           <div className="suggestions">
             <span>EXPLORE TOPICS</span>
