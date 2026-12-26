@@ -4,3 +4,7 @@ __pycache__/
 *.pycṭ
 .venv/
 venv/
+node_modules/
+**/node_modules/
+dist/
+**/dist/
