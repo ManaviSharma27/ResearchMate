@@ -47,7 +47,7 @@ function App() {
   setResearchData(null);
 
   try {
-    const response = await fetch(""https://researchmate-backend-em9z.onrender.com/api/analyze"", {
+    const response = await fetch("https://researchmate-backend-em9z.onrender.com/api/analyze", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
